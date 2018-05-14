@@ -62,9 +62,6 @@ typedef enum
 	CUT_MODE      = 2,	/* 断帧模式	*/
 } UART_MODE_E;
 
-#define NOT_USED	0	// Uart没有使能管脚
-#define USED		1	// Uart有使能管脚
-
 #define CUT_FRAME_TIMER_NAME	"Cut Frame Timer"
 OS_TMR	g_stCutFrameTimer;
 
@@ -394,8 +391,9 @@ static void DRV_SetDmaTxData(u8 u8PortNo)
         }
     }
 
-	// 485发送使能
-	DRV_UartSendEna(u8PortNo);
+	printf("pu8TxDataTmp: %s\r\n", pu8TxDataTmp);
+
+	printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
 
 	// 串口DMA方式发送数据
     DRV_DmaUartTx(u8PortNo, pu8TxDataTmp, i);
@@ -783,8 +781,17 @@ static u16 DRV_PushTxData(u8 u8PortNo, u8 *pu8TxBuf, u16 u16Length)
     }
 
 	DRV_UartSendEna(u8PortNo);
-	UartSendTriger(u8PortNo);
 
+	if(YES == UartPort[u8PortNo].u8DmaEnable)	// DMA方式发送数据
+    {
+		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
+        DRV_SetDmaTxData(u8PortNo);
+    }
+	else	// 中断方式发送数据
+	{
+		UartSendTriger(u8PortNo);
+	}
+	
     //g_stUartChanInfo[u8PortNo].stUartRxTxInfo.u32SendOkBytes += u16Cnt;
     
     return u16Cnt;
@@ -1144,17 +1151,18 @@ static s32 DRV_UartDmaEna(u8 u8PortNo, u8 u8Ena)
             ERR_TRACE;
             return DRV_ERR1;
         }
-        uvIntSave = uniIntDisable(); 
+        //uvIntSave = uniIntDisable(); 
         UartPort[u8PortNo].u8DmaEnable = YES;
 
 		#if 0
         pstUsartRegCfg(u8PortNo)->USART_CR3 |= USART_CR3_DMAT;
         //DRV_DmaUartInit(u8PortNo, (u32)(pstUartCfg->pu8DmaTxBuf));
 		#else
-		DRV_DmaUartTxInit(u8PortNo, (u32)(pstUartCfg->pu8DmaTxBuf), 256);
+		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
+		DRV_DmaUartTxInit(u8PortNo, pstUartCfg->pu8DmaTxBuf, UART_DMA_BUF_SIZE);
 		#endif
         
-        uniIntRestore(uvIntSave);
+        //uniIntRestore(uvIntSave);
 		
         return DRV_OK;
     }
@@ -1256,6 +1264,8 @@ s32 DRV_UartInit(u16 u16UartId, UART_CFG *pstUartCfg)
            UART4_IRQChannel,  UART5_IRQChannel,  USART6_IRQChannel};
 	
     UINTPTR uvIntSave = 0;
+
+	UART_PIN_CFG *pstUartPinCfg = (UART_PIN_CFG *)(pstUartDevCfg->pstUartPinCfg) + u8PortNo;
 	
     /* 检验参数是否越界，越界返回错误 */
 	if ((u16UartId < UART0_ID) ||  (u16UartId >= UART_NUM) || (NULL == pstUartCfg))
@@ -1278,9 +1288,9 @@ s32 DRV_UartInit(u16 u16UartId, UART_CFG *pstUartCfg)
 	// 总线时钟使能
     DRV_RccBusPeriphClockCtl(pu32Bus[u8PortNo], pu32UartPeriph[u8PortNo], ENABLE);
 
-    // 总线复位使能以及禁用
-	DRV_RccBusPeriphClockCtl(pu32BusRst[u8PortNo], pu32UartPeriph[u8PortNo], ENABLE);
-	DRV_RccBusPeriphClockCtl(pu32BusRst[u8PortNo], pu32UartPeriph[u8PortNo], DISABLE);
+    // 总线复位使能以及禁用	-- 极少数情况下对寄存器操作会导致卡死
+	//DRV_RccBusPeriphClockCtl(pu32BusRst[u8PortNo], pu32UartPeriph[u8PortNo], ENABLE);
+	//DRV_RccBusPeriphClockCtl(pu32BusRst[u8PortNo], pu32UartPeriph[u8PortNo], DISABLE);
 
 	/* 管脚配置*/
     i32Ret = DRV_UartGpioCfg(u8PortNo);
@@ -1350,18 +1360,29 @@ s32 DRV_UartInit(u16 u16UartId, UART_CFG *pstUartCfg)
         */
 		u8Intflag[UART_PORT_NUM] = 1;	// !!!FIXME - 待加信号量加锁 
     }
-	
-	// 获取串口标志位状态
-	USART_GetFlagStatus(pstUsart(u8PortNo), USART_FLAG_ORE);
 
-	// 使能“发送数据寄存器为空”中断标志位的中断
-	USART_ITConfig(pstUsart(u8PortNo), USART_IT_TXE, ENABLE);
+	if (pstUartPinCfg->u8DmaEnable == NOT_USED)	// 未使用DMA
+	{
+		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
+		// 获取串口标志位状态
+		USART_GetFlagStatus(pstUsart(u8PortNo), USART_FLAG_ORE);
 
-	// 使能IDLE中断 
-	USART_ITConfig(pstUsart(u8PortNo), USART_IT_IDLE, ENABLE);
+		// 使能“发送数据寄存器为空”中断标志位的中断
+		USART_ITConfig(pstUsart(u8PortNo), USART_IT_TXE, ENABLE);
+
+		// 使能IDLE中断 
+		USART_ITConfig(pstUsart(u8PortNo), USART_IT_IDLE, ENABLE);
+	}
+	else	// 使用DMA
+	{
+		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
+		USART_ITConfig(pstUsart(u8PortNo), USART_IT_TC | USART_IT_RXNE | USART_IT_TXE | USART_IT_IDLE, DISABLE);
+		USART_ClearFlag(pstUsart(u8PortNo), USART_FLAG_IDLE);
+		USART_GetFlagStatus(pstUsart(u8PortNo), USART_FLAG_ORE);
+	}
 
 	// 使能串口
-	USART_Cmd(pstUsart(u8PortNo), ENABLE);  
+	USART_Cmd(pstUsart(u8PortNo), ENABLE); 
 
 	//g_stUartChanInfo[u8PortNo].stUartOamInfo.u8InitOkTimes++;
 
@@ -1605,7 +1626,7 @@ do_stm32_uart:
     }
 
     /* 已经有任务在发送中 */
-    uvIntSave = uniIntDisable(); 
+    //uvIntSave = uniIntDisable(); 
     if (NO != UartPort[u8PortNo].u8InSending)
     {
         uniIntRestore(uvIntSave);
@@ -1613,12 +1634,6 @@ do_stm32_uart:
         return DRV_ERR3;
     }   
     UartPort[u8PortNo].u8InSending = YES; 
-	
-	if(YES == UartPort[u8PortNo].u8DmaEnable)
-    {
-        DRV_SetDmaTxData(u8PortNo);
-		return DRV_OK;
-    }
 
     //为了防止异常时出现while死循环，计算while循环最大执行次数，
     u32MaxRunTime = ((u16Length / UartPort[u8PortNo].u16TxBufLen) + 3);
@@ -1629,7 +1644,7 @@ do_stm32_uart:
         if ((--u32MaxRunTime) == 0)
         {
             UartPort[u8PortNo].u8InSending = NO;
-            uniIntRestore(uvIntSave);
+            //uniIntRestore(uvIntSave);
             //ERR_TRACE;
             return DRV_ERR4;
         }
@@ -1644,10 +1659,10 @@ do_stm32_uart:
         if (UartPort[u8PortNo].u16TxNeedLen == 0)
         {
             UartPort[u8PortNo].u8InSending = NO;
-            uniIntRestore(uvIntSave);
+            //uniIntRestore(uvIntSave);
             return u16Length;
         }
-        uniIntRestore(uvIntSave);
+        //uniIntRestore(uvIntSave);
         /* 等待硬件发送数据，满足当前需要填充数据个数 */
 		/*
         	u32Ret = VOS_SemaP((UartPort[u8PortNo].TxSemID),0x0);
@@ -1657,10 +1672,10 @@ do_stm32_uart:
 		    return DRV_ERR5;
 		}
     		*/
-        uvIntSave = uniIntDisable(); 
+        //uvIntSave = uniIntDisable(); 
     }
-	
-    uniIntRestore(uvIntSave);
+
+    //uniIntRestore(uvIntSave);
 
 	return u16Length;
 }
