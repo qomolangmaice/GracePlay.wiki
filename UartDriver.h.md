@@ -289,8 +289,8 @@ typedef enum
 	
 #define FTEXT(aCompileTimeString) _T(__FUNCTION__) _T("() ") _T(aCompileTimeString) _T("\n")
 	
-void SetTraceLevel(TraceLevel tracelevel);
-void hwprintf(TraceLevel tracelevel, const char* szFormat, ...);
+UARTDRIVER_PUBLIC void SetTraceLevel(TraceLevel tracelevel);
+UARTDRIVER_PUBLIC void hwprintf(TraceLevel tracelevel, const char* szFormat, ...);
 
 #ifdef __cplusplus
 }
