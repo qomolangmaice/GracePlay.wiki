@@ -1,6 +1,7 @@
 #include "DevId.h"
 #include "delay.h"
 #include "Private.h"
+#include "Public.h"
 #include "console.h"
 
 #include "UartDriver.h"
@@ -8,7 +9,7 @@
 #include "RccBusPeriphDriver.h"
 #include "SysCfgDriver.h"
 #include "TimerDriver.h"
-
+#include "DmaUartDriver.h"
 #include "config.h"
 
 #include "board.h"
@@ -53,9 +54,16 @@ void DRV_SysInit(void)
 	s32 s32Ret = 0;
 	u32 u32Tmp = 0;
 
-	// 初始化USART1 -> UART0_ID, USART3 -> UART2_ID
+	#if 1
+	// USART1 -> UART0_ID, USART3 -> UART2_ID
 	u16 a_u16UartId[] = {UART0_ID, UART1_ID, UART2_ID, UART5_ID};	
 	u32 a_u32Baud[] = {921600, 57600, 57600, 57600};	
+	#else
+	// USART1 -> UART0_ID, USART3 -> UART2_ID
+	u16 a_u16UartId[] = {UART0_ID, UART1_ID, UART2_ID};	
+	u32 a_u32Baud[] = {921600, 57600, 57600};	
+	#endif
+	
 	u32 i = 0;
 	
 	// 初始化所有UART
@@ -73,18 +81,7 @@ void DRV_SysInit(void)
 		}
 	}	
 
-	#if 1
-	// 设置接收事件
-	u32Tmp = 1;
-	s32Ret = DRV_UartCtl(UART5_ID, SET_UART_DMA_TX, &u32Tmp, NULL);
-	if (s32Ret != DRV_OK)
-	{
-		ERR_TRACE;
-		return ;
-	}
-	#endif
-
-	//Uart6Init(CONSOLE_BPS, USART_Parity_No,USART_StopBits_1);
+	//Uart6Init(57600, USART_Parity_No,USART_StopBits_1);
 	
 	//CAN1Init(CAN_SJW_1tq,CAN_BS2_6tq,CAN_BS1_7tq,6,CAN_Mode_Normal);//CAN初始化环回模式,波特率500Kbps 
 	CAN1Init(CAN_SJW_1tq,CAN_BS2_6tq,CAN_BS1_7tq,60,CAN_Mode_Normal);//CAN初始化环回模式,波特率500Kbps 
@@ -99,9 +96,6 @@ void DRV_SysInit(void)
 int main(void)
 {
 	u32 i = 0;
-
-	u8 u8SendBuf[10] = {0x0A, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09};
-	//u8 u8SendBuf[15] = "UART2 DMA Send";
 
 #if IAP_APP > 0
 	IAP_Set();
@@ -124,26 +118,11 @@ int main(void)
 
 	DRV_ExPrintf("\r\nAPP start ...\r\n"); 
 	
-	DRV_ExPrintf("software version: ");
-	for (i = 0; i < ITEM_OF(g_SoftVersion); i++)
-	{
-		DRV_ExPrintf("%c", g_SoftVersion[i]);
-	}
-	DRV_ExPrintf("\r\n");
+	PrintSoftVersion();
 
 	DRV_SysInit();
 
 	PrintTaskTableSize();
-
-	//DRV_Printf("DMA Tx\r\n");
-
-	#if 1
-	for (;;)
-	{
-		DRV_UartSend(UART5_ID, u8SendBuf, 10);
-		BareDelayMS(300);
-	}
-	#endif
 
 	os_start();
 }
