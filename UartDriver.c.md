@@ -17,15 +17,12 @@ extern "C" {
 #include <string.h>
 
 #include "DevId.h"
-#include "Private.h"
 #include "GpioDriver.h"
 #include "UartDriver.h"
 #include "SysCfgDriver.h"
 #include "DriverConfig.h"
 #include "RccBusPeriphDriver.h"
 #include "DmaUartDriver.h"
-
-#include "board.h"
 
 #include "stm32f4xx.h"
 #include "stm32f4xx_usart.h"
@@ -362,13 +359,19 @@ static void DRV_UartRecChar( u8 u8PortNo,u16 u16RecData)
 * Author			: 
 * Others			: None
 ********************************************************************************/
-static void DRV_SetDmaTxData(u8 u8PortNo)
+static void DRV_SetDmaTxData(u8 u8PortNo, u16 u16Length)
 {
     u32 i = 0;
     u16 u16Parity = 0x0000;
     u16 u16TxHead = 0;
     u8 *pu8TxDataTmp = NULL;
     UART_PIN_CFG *pstUartCfg = (UART_PIN_CFG *)(pstUartDevCfg->pstUartPinCfg) + u8PortNo;
+
+	if (u16Length > pstUartCfg->u16DmaTxLen)
+	{
+		ERR_TRACE;
+		return ;
+	}
 
     if (PARITY_MARK == g_ParityMode[u8PortNo])
     {
@@ -377,7 +380,8 @@ static void DRV_SetDmaTxData(u8 u8PortNo)
     pu8TxDataTmp = pstUartCfg->pu8DmaTxBuf;
     u16TxHead = UartPort[u8PortNo].u16TxHead;
 
-    for(i = 0; i < pstUartCfg->u16DmaTxLen; i++)       /*读取指定长度的数据*/
+	//printf("u16Length: %d\r\n", u16Length);
+    for(i = 0; i < u16Length; i++)       /*读取指定长度的数据*/
     {
         if(UartPort[u8PortNo].u16TxTail == u16TxHead)/*发送FIFO中没有数据，则结束数据读取*/
         {
@@ -389,11 +393,13 @@ static void DRV_SetDmaTxData(u8 u8PortNo)
         {
             UartPort[u8PortNo].u16TxTail = 0;
         }
+		//printf("%d ", pu8TxDataTmp[i]);
     }
+	//printf("\r\n");
 
-	printf("pu8TxDataTmp: %s\r\n", pu8TxDataTmp);
+	//printf("pu8TxDataTmp: %s\r\n", pu8TxDataTmp);
 
-	printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
+	//printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
 
 	// 串口DMA方式发送数据
     DRV_DmaUartTx(u8PortNo, pu8TxDataTmp, i);
@@ -505,8 +511,17 @@ void UART_Interrupt(u8 u8PortNo)
 		USART_ClearITPendingBit(pstUsart(u8PortNo), USART_IT_RXNE);
 	}
 
+	// “发送数据寄存器为空”中断标志位TXE已置为1, 表示数据传输到移位寄存器
+	if(USART_GetITStatus(pstUsart(u8PortNo), USART_IT_TXE) != RESET)
+    {
+		// 执行发送
+		DRV_UartSendChar(u8PortNo);
+
+		// 清除“发送数据寄存器为空”中断标志位TXE
+		USART_ClearITPendingBit(pstUsart(u8PortNo), USART_IT_TXE);  
+    }
 	// “发送完成”中断标志位TC已置为1，表示传送已完成
-    if (USART_GetITStatus(pstUsart(u8PortNo), USART_IT_TC) != RESET)
+    else if (USART_GetITStatus(pstUsart(u8PortNo), USART_IT_TC) != RESET)
     {
     	// 清除“发送完成”中断标志位TC
         USART_ClearITPendingBit(pstUsart(u8PortNo), USART_IT_TC);
@@ -518,16 +533,6 @@ void UART_Interrupt(u8 u8PortNo)
 		DRV_UartRecvEna(u8PortNo);
     }
 
-	// “发送数据寄存器为空”中断标志位TXE已置为1, 表示数据传输到移位寄存器
-	if(USART_GetITStatus(pstUsart(u8PortNo), USART_IT_TXE) != RESET)
-    {
-		// 执行发送
-		DRV_UartSendChar(u8PortNo);
-
-		// 清除“发送数据寄存器为空”中断标志位TXE
-		USART_ClearITPendingBit(pstUsart(u8PortNo), USART_IT_TXE);  
-    }
-	
 	// 退出UCOSIII的中断
 	OSIntExit();
 }
@@ -784,8 +789,7 @@ static u16 DRV_PushTxData(u8 u8PortNo, u8 *pu8TxBuf, u16 u16Length)
 
 	if(YES == UartPort[u8PortNo].u8DmaEnable)	// DMA方式发送数据
     {
-		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
-        DRV_SetDmaTxData(u8PortNo);
+        DRV_SetDmaTxData(u8PortNo, u16Length);
     }
 	else	// 中断方式发送数据
 	{
@@ -1158,8 +1162,8 @@ static s32 DRV_UartDmaEna(u8 u8PortNo, u8 u8Ena)
         pstUsartRegCfg(u8PortNo)->USART_CR3 |= USART_CR3_DMAT;
         //DRV_DmaUartInit(u8PortNo, (u32)(pstUartCfg->pu8DmaTxBuf));
 		#else
-		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
-		DRV_DmaUartTxInit(u8PortNo, pstUartCfg->pu8DmaTxBuf, UART_DMA_BUF_SIZE);
+		//printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
+		//DRV_DmaUartTxInit(u8PortNo, pstUartCfg->pu8DmaTxBuf, UART_DMA_BUF_SIZE);
 		#endif
         
         //uniIntRestore(uvIntSave);
@@ -1363,7 +1367,6 @@ s32 DRV_UartInit(u16 u16UartId, UART_CFG *pstUartCfg)
 
 	if (pstUartPinCfg->u8DmaEnable == NOT_USED)	// 未使用DMA
 	{
-		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
 		// 获取串口标志位状态
 		USART_GetFlagStatus(pstUsart(u8PortNo), USART_FLAG_ORE);
 
@@ -1375,7 +1378,6 @@ s32 DRV_UartInit(u16 u16UartId, UART_CFG *pstUartCfg)
 	}
 	else	// 使用DMA
 	{
-		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
 		USART_ITConfig(pstUsart(u8PortNo), USART_IT_TC | USART_IT_RXNE | USART_IT_TXE | USART_IT_IDLE, DISABLE);
 		USART_ClearFlag(pstUsart(u8PortNo), USART_FLAG_IDLE);
 		USART_GetFlagStatus(pstUsart(u8PortNo), USART_FLAG_ORE);
@@ -1626,7 +1628,7 @@ do_stm32_uart:
     }
 
     /* 已经有任务在发送中 */
-    //uvIntSave = uniIntDisable(); 
+    uvIntSave = uniIntDisable(); 
     if (NO != UartPort[u8PortNo].u8InSending)
     {
         uniIntRestore(uvIntSave);
@@ -1644,7 +1646,7 @@ do_stm32_uart:
         if ((--u32MaxRunTime) == 0)
         {
             UartPort[u8PortNo].u8InSending = NO;
-            //uniIntRestore(uvIntSave);
+            uniIntRestore(uvIntSave);
             //ERR_TRACE;
             return DRV_ERR4;
         }
@@ -1654,12 +1656,13 @@ do_stm32_uart:
 		
         u16PushLen = DRV_PushTxData(u8PortNo, pu8TxBuf + u16SendLen, UartPort[u8PortNo].u16TxNeedLen);
 
+
         /* u16Length填充完毕，则退出函数，待中断中将FIFO数据发送出去 */
         UartPort[u8PortNo].u16TxNeedLen -= u16PushLen;
         if (UartPort[u8PortNo].u16TxNeedLen == 0)
         {
             UartPort[u8PortNo].u8InSending = NO;
-            //uniIntRestore(uvIntSave);
+            uniIntRestore(uvIntSave);
             return u16Length;
         }
         //uniIntRestore(uvIntSave);
@@ -1675,7 +1678,7 @@ do_stm32_uart:
         //uvIntSave = uniIntDisable(); 
     }
 
-    //uniIntRestore(uvIntSave);
+    uniIntRestore(uvIntSave);
 
 	return u16Length;
 }
