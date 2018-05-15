@@ -25,8 +25,6 @@ extern "C" {
 #include "DriverConfig.h"
 #include "RccBusPeriphDriver.h"
 
-#include "board.h"
-
 #include "stm32f4xx.h"
 #include "stm32f4xx_dma.h"
 #include "stm32f4xx_usart.h"
@@ -41,25 +39,10 @@ u16 g_u16DmaBufRxHead = 0;
 u16 g_u16DmaBufRxEnd = 0;
 u8  g_u8DmaRxBuf[DMA_RECV_BUFSIZE];
 
-/*********************** UART寄存器 ***********************/
-typedef struct
-{
-  volatile u32   USART_SR;         /*!< USART Status register,                   Address offset: 0x00 */
-  volatile u32   USART_DR;         /*!< USART Data register,                     Address offset: 0x04 */
-  volatile u32   USART_BRR;        /*!< USART Baud rate register,                Address offset: 0x08 */ 
-  volatile u32   USART_CR1;        /*!< USART Control register 1,                Address offset: 0x0C */
-  volatile u32   USART_CR2;        /*!< USART Control register 2,                Address offset: 0x10 */                                            
-  volatile u32   USART_CR3;        /*!< USART Control register 3,                Address offset: 0x14 */                                               
-  volatile u32   USART_GTPR;       /*!< USART Guard time and prescaler register, Address offset: 0x18 */
-} USART_REGS;
-
 static const u32 USART_BASE_REG[UART_PORT_NUM] = {USART1_BASE, USART2_BASE, USART3_BASE, UART4_BASE, UART5_BASE, USART6_BASE};
 
 // 基于STM32的UART库对串口的序号抽象接口
 #define pstUsart(PortNo)           ((USART_TypeDef *)(USART_BASE_REG[PortNo]))
-
-// 基于寄存器对串口的序号抽象接口
-#define pstUsartRegCfg(PortNo)      ((USART_REGS *)(USART_BASE_REG[PortNo]))
 
 typedef struct
 {
@@ -86,12 +69,30 @@ static const DMA_CFG_ST g_stUartTxDmaCfg[UART_PORT_NUM][2] =
 /* USART3 */ {{DMA1_Stream3, DMA_Channel_4}, {NULL		  , 0			 }},
 /* UART4 */  {{DMA1_Stream4, DMA_Channel_4}, {NULL		  , 0			 }},
 /* UART5 */  {{DMA1_Stream7, DMA_Channel_4}, {NULL		  , 0			 }},
-/* USART6 */ {{DMA2_Stream7, DMA_Channel_5}, {DMA2_Stream7,	DMA_Channel_5}},
+/* USART6 */ {{DMA2_Stream6, DMA_Channel_5}, {DMA2_Stream7,	DMA_Channel_5}},
 };
 
 // DMA发送完成中断标志位
-static const u32 g_u32TxDoneIntFlag[UART_PORT_NUM] = {DMA_IT_TCIF7, DMA_IT_TCIF6, DMA_IT_TCIF3, DMA_IT_TCIF4, DMA_IT_TCIF7, DMA_IT_TCIF7};
+static const u32 g_u32TxDoneIntFlag[UART_PORT_NUM][2] = 
+{
+/* USART1 */ {DMA_IT_TCIF7, 0},
+/* USART2 */ {DMA_IT_TCIF6, 0},
+/* USART3 */ {DMA_IT_TCIF3, 0},
+/* UART4 */  {DMA_IT_TCIF4, 0},
+/* UART5 */  {DMA_IT_TCIF7, 0},
+/* USART6 */ {DMA_IT_TCIF6, DMA_IT_TCIF7},
+};
 
+/* 定义串口中断通道数组(存放各个串口中断源) */
+static const u8 g_u8DMAStream_IRQChannel[UART_PORT_NUM][2] = 
+{
+/* USART1 */ {DMA2_Stream7_IRQn, 0},
+/* USART2 */ {DMA1_Stream6_IRQn, 0},
+/* USART3 */ {DMA1_Stream3_IRQn, 0},
+/* UART4 */	 {DMA1_Stream4_IRQn, 0},
+/* UART5 */	 {DMA1_Stream7_IRQn, 0},
+/* USART6 */ {DMA2_Stream6_IRQn, DMA2_Stream7_IRQn},
+};
 
 /*******************************************************************************
 * Function Name 	: DRV_DmaUartTxEnable
@@ -112,16 +113,18 @@ static s32 DRV_DmaUartTxEnable(u8 u8PortNo, u16 u16TxLen)
 	{
 		return DRV_ERR1;
 	}
-	
-	DMA_Cmd(pstDmaCfg->pstDmaStream, DISABLE);						//关闭DMA传输 
-	
-	while (DMA_GetCmdStatus(pstDmaCfg->pstDmaStream) != DISABLE);	//确保DMA可以被设置	
-		
-	DMA_SetCurrDataCounter(pstDmaCfg->pstDmaStream, u16TxLen);		//数据传输量  
- 
-	DMA_Cmd(pstDmaCfg->pstDmaStream, ENABLE);					    //开启DMA传输   
 
-	printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
+	//关闭DMA传输 
+	DMA_Cmd(pstDmaCfg->pstDmaStream, DISABLE);						
+
+	//确保DMA可以被设置	
+	while (DMA_GetCmdStatus(pstDmaCfg->pstDmaStream) != DISABLE);	
+
+	//数据传输量  
+	DMA_SetCurrDataCounter(pstDmaCfg->pstDmaStream, u16TxLen);		
+
+	//开启DMA传输   
+	DMA_Cmd(pstDmaCfg->pstDmaStream, ENABLE);					    
 
 	return DRV_OK;
 } 
@@ -140,6 +143,7 @@ static s32 DRV_DmaUartTxEnable(u8 u8PortNo, u16 u16TxLen)
 s32 DRV_DmaUartRxInit(u8 u8PortNo, u8 *pu8RxBuf, u32 u32DmaBufSize)
 { 
 	DMA_InitTypeDef  DMA_InitStructure;
+	USART_TypeDef* USARTx = pstUsart(u8PortNo);
 
 	u8 u8GrpId = 0;		// 暂时定为0
 	DMA_CFG_ST *pstDmaCfg = (DMA_CFG_ST *)(&g_stUartRxDmaCfg[u8PortNo][u8GrpId]);
@@ -151,10 +155,10 @@ s32 DRV_DmaUartRxInit(u8 u8PortNo, u8 *pu8RxBuf, u32 u32DmaBufSize)
 
 	if (u8PortNo > 6)
 	{
-		return DRV_ERR1;
+		return DRV_ERR2;
 	}
 	
-	if((u32)pstDmaCfg->pstDmaStream > (u32)DMA2)// 得到当前stream是属于DMA2还是DMA1
+	if((u32)pstDmaCfg->pstDmaStream > (u32)DMA2)				// 得到当前stream是属于DMA2还是DMA1
 	{
 		RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);	// DMA2时钟使能 
 	}
@@ -169,16 +173,16 @@ s32 DRV_DmaUartRxInit(u8 u8PortNo, u8 *pu8RxBuf, u32 u32DmaBufSize)
 	
 	/* 配置 DMA Stream */
 	DMA_InitStructure.DMA_Channel 				= pstDmaCfg->u32DmaCh;  							// 通道选择
- 	DMA_InitStructure.DMA_PeripheralBaseAddr 	= (u32)(&(pstUsartRegCfg(u8PortNo)->USART_DR));		// DMA外设地址
- 	DMA_InitStructure.DMA_Memory0BaseAddr 		= (u32)pu8RxBuf;										// DMA 接收数据原地址
+ 	DMA_InitStructure.DMA_PeripheralBaseAddr 	= (u32)(&(USARTx->DR));								// DMA外设地址
+ 	DMA_InitStructure.DMA_Memory0BaseAddr 		= (u32)pu8RxBuf;									// DMA 接收数据原地址
  	DMA_InitStructure.DMA_DIR 					= DMA_DIR_PeripheralToMemory;						// 外设到存储器模式
  	DMA_InitStructure.DMA_BufferSize 			= u32DmaBufSize;									// 数据传输量 
  	DMA_InitStructure.DMA_PeripheralInc 		= DMA_PeripheralInc_Disable;						// 外设非增量模式
  	DMA_InitStructure.DMA_MemoryInc 			= DMA_MemoryInc_Enable;								// 存储器增量模式
  	DMA_InitStructure.DMA_PeripheralDataSize 	= DMA_PeripheralDataSize_Byte;						// 外设数据长度:8位
  	DMA_InitStructure.DMA_MemoryDataSize 		= DMA_MemoryDataSize_Byte;							// 存储器数据长度:8位
- 	DMA_InitStructure.DMA_Mode 					= DMA_Mode_Normal;									//  使用普通模式 
- 	DMA_InitStructure.DMA_Priority 				= DMA_Priority_High;								// 中等优先级
+ 	DMA_InitStructure.DMA_Mode 					= DMA_Mode_Normal;									// 使用普通模式 
+ 	DMA_InitStructure.DMA_Priority 				= DMA_Priority_High;								// 高优先级
  	DMA_InitStructure.DMA_FIFOMode 				= DMA_FIFOMode_Disable;         
  	DMA_InitStructure.DMA_FIFOThreshold 		= DMA_FIFOThreshold_HalfFull;
  	DMA_InitStructure.DMA_MemoryBurst 			= DMA_MemoryBurst_Single;							// 存储器突发单次传输
@@ -202,16 +206,12 @@ s32 DRV_DmaUartRxInit(u8 u8PortNo, u8 *pu8RxBuf, u32 u32DmaBufSize)
 s32 DRV_DmaUartTxInit(u8 u8PortNo, u8 *pu8TxBuf, u32 u32DmaBufSize)
 {
     DMA_InitTypeDef DMA_InitStructure;
+	USART_TypeDef* USARTx = pstUsart(u8PortNo);
 
 	static u8 u8FirstRunFlag = 0;
 
 	u8 u8GrpId = 0;		// 暂时定为0
-	DMA_CFG_ST *pstDmaCfg = (DMA_CFG_ST *)(&g_stUartRxDmaCfg[u8PortNo][u8GrpId]);
-
-	/* 定义串口中断通道数组(存放各个串口中断源) */
-	u8 DMAStream_IRQChannel[UART_PORT_NUM]
-		= {DMA2_Stream7_IRQn, DMA1_Stream6_IRQn, DMA1_Stream3_IRQn,
-	   	   DMA1_Stream4_IRQn, DMA1_Stream7_IRQn, DMA2_Stream7_IRQn};
+	DMA_CFG_ST *pstDmaCfg = (DMA_CFG_ST *)(&g_stUartTxDmaCfg[u8PortNo][u8GrpId]);
 
 	if ((NULL == pstDmaCfg) || (NULL == pu8TxBuf))
 	{
@@ -226,12 +226,10 @@ s32 DRV_DmaUartTxInit(u8 u8PortNo, u8 *pu8TxBuf, u32 u32DmaBufSize)
 	// 1.使能DMA2时钟
 	if((u32)pstDmaCfg->pstDmaStream > (u32)DMA2)// 得到当前stream是属于DMA2还是DMA1
 	{
-		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
 		RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);	// DMA2时钟使能 
 	}
 	else 
 	{
-		printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
 		RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA1, ENABLE);	// DMA1时钟使能 
 	}
 	
@@ -240,7 +238,7 @@ s32 DRV_DmaUartTxInit(u8 u8PortNo, u8 *pu8TxBuf, u32 u32DmaBufSize)
 	while (DMA_GetCmdStatus(pstDmaCfg->pstDmaStream) != DISABLE);	//等待DMA可配置 
 
     DMA_InitStructure.DMA_Channel             = pstDmaCfg->u32DmaCh;              					// 配置DMA通道
-    DMA_InitStructure.DMA_PeripheralBaseAddr  = (u32)(&(pstUsartRegCfg(u8PortNo)->USART_DR));		// DMA外设地址
+    DMA_InitStructure.DMA_PeripheralBaseAddr  = (u32)(&(USARTx->DR));								// DMA外设地址
     DMA_InitStructure.DMA_Memory0BaseAddr     = (u32)pu8TxBuf;             							// DMA 发送数据源地址
     DMA_InitStructure.DMA_DIR                 = DMA_DIR_MemoryToPeripheral;    						// 存储器到外设模式
     DMA_InitStructure.DMA_BufferSize          = u32DmaBufSize;                    					// 长度                  
@@ -263,24 +261,19 @@ s32 DRV_DmaUartTxInit(u8 u8PortNo, u8 *pu8TxBuf, u32 u32DmaBufSize)
 		u8FirstRunFlag = 1;
 
 		/* 6. 创建DMA发送中断，配置DMA中断优先级 */
-		CreateInterrupt(DMAStream_IRQChannel[u8PortNo], 0, 0, 2);
+		CreateInterrupt(g_u8DMAStream_IRQChannel[u8PortNo][u8GrpId], 0, 0, 2);
 
 		/* 4.使能DMA中断 */
 	    DMA_ITConfig(pstDmaCfg->pstDmaStream, DMA_IT_TC, ENABLE);
 
 		/* 5.使能串口的DMA发送接口 */
 	    USART_DMACmd(pstUsart(u8PortNo), USART_DMAReq_Tx, ENABLE);
+
+		/* 7.初始化默认开启DMA */                  
+    	DMA_Cmd(pstDmaCfg->pstDmaStream, ENABLE);
 	}
 	#endif
-
-    /* 7.初始化默认禁用DMA */                  
-    //DMA_Cmd(pstDmaCfg->pstDmaStream, DISABLE);
-
-	/* 7.初始化默认开启DMA */                  
-    //DMA_Cmd(pstDmaCfg->pstDmaStream, ENABLE);
-
-	printf("<%s>-line:%d\r\n", __FUNCTION__, __LINE__);
-
+	
 	return DRV_OK;
 }
 
@@ -305,26 +298,23 @@ s32 DRV_DmaUartTx(u8 u8PortNo, u8 *pu8TxBuf, u16 u16TxLen)
 		return DRV_ERR1;
 	}
 
-	printf("CurrDataCounter: %d\r\n", DMA_GetCurrDataCounter(pstDmaCfg->pstDmaStream));
+	//printf("CurrDataCounter: %d\r\n", DMA_GetCurrDataCounter(pstDmaCfg->pstDmaStream));
 	while(DMA_GetCurrDataCounter(pstDmaCfg->pstDmaStream))
 	{
 		API_OSTimeDly(1);
 	}
 
+	// 禁用DMA
 	DMA_Cmd(pstDmaCfg->pstDmaStream, DISABLE);
 
-	#if 1
-	//HwdqDMAMTPConfig(DMA2_Stream7,DMA_Channel_5,(u32)&USART6->DR,(u32)p,n);//DMA2,STEAM7,CH4,外设为串口1,存储器为SendBuff,长度为:SEND_BUF_SIZE.
+	// 重新初始化DMA发送
 	DRV_DmaUartTxInit(u8PortNo, pu8TxBuf, u16TxLen);
-	#endif
 
-	printf("pu8TxDataTmp: %s\r\n", pu8TxBuf);
-	
-	USART_DMACmd(pstUsart(u8PortNo), USART_DMAReq_Tx, ENABLE);  //使能串口的DMA发送  
+	//使能串口的DMA发送  
+	USART_DMACmd(pstUsart(u8PortNo), USART_DMAReq_Tx, ENABLE);  
 
-	DRV_DmaUartTxEnable(u8PortNo, u16TxLen); 		//开始一次DMA传输！
-
-	printf("<%s>-line:%d\r\n\r\n", __FUNCTION__, __LINE__);
+	//开始一次DMA传输！
+	DRV_DmaUartTxEnable(u8PortNo, u16TxLen); 		
 
 	return DRV_OK;
 }
@@ -333,11 +323,13 @@ void UsartDma_Interrupt(u8 u8PortNo)
 {  
 	u16 len;
 	u8 u8GrpId = 0;		// 暂时定为0
+	
+	USART_TypeDef* USARTx = pstUsart(u8PortNo);
 	DMA_CFG_ST *pstDmaCfg = (DMA_CFG_ST *)(&g_stUartRxDmaCfg[u8PortNo][u8GrpId]);
 	
 	OSIntEnter(); 
 	
-    /* 发送完成中断处理 */
+    // 发送完成中断处理
     if(USART_GetITStatus(pstUsart(u8PortNo), USART_IT_TC) == RESET)
     {  
         /* 关闭发送完成中断  */ 
@@ -347,14 +339,14 @@ void UsartDma_Interrupt(u8 u8PortNo)
         // 485接收使能
     }  
 	
-    /* 接收完成中断处理 */
+    // "检测到空闲线路"中断标志位IDLE中断处理，表示总线接收数据完成。
 	if(USART_GetITStatus(pstUsart(u8PortNo), USART_IT_IDLE) != RESET)
 	{
-		//USART6->SR;
-		//USART6->DR;
-		
-		pstUsartRegCfg(u8PortNo)->USART_SR;
-		pstUsartRegCfg(u8PortNo)->USART_DR;
+		// 1.读入USART_SR寄存器
+		USARTx->SR;
+
+		// 2.然后读入USART_DR寄存器,表示对USART_SR寄存器的IDLE中断标志位进行清零
+		USARTx->DR;
 		
 		DMA_Cmd(pstDmaCfg->pstDmaStream, DISABLE);
 		
@@ -386,15 +378,15 @@ void DMAStream_Interrupt(u8 u8PortNo)
 	OSIntEnter(); 
 
 	// TCIF为传输完成的中断事件标志
-    if(DMA_GetITStatus(pstDmaCfg->pstDmaStream, g_u32TxDoneIntFlag[u8PortNo]) != RESET)   
+    if(DMA_GetITStatus(pstDmaCfg->pstDmaStream, g_u32TxDoneIntFlag[u8PortNo][u8GrpId]) != RESET)   
     {  
         /* 清除标志位 */
-		DMA_ClearITPendingBit(pstDmaCfg->pstDmaStream, g_u32TxDoneIntFlag[u8PortNo]);
+		DMA_ClearITPendingBit(pstDmaCfg->pstDmaStream, g_u32TxDoneIntFlag[u8PortNo][u8GrpId]);
 		
         /* 关闭DMA */
         DMA_Cmd(pstDmaCfg->pstDmaStream, DISABLE);
 
-		//USART_DMACmd(pstUsart(u8PortNo), USART_DMAReq_Tx, DISABLE);  //使能串口的DMA发送  
+		USART_DMACmd(pstUsart(u8PortNo), USART_DMAReq_Tx, DISABLE);  //使能串口的DMA发送  
 		
         /* 打开发送完成中断,确保最后一个字节发送成功 */
         USART_ITConfig(pstUsart(u8PortNo), USART_IT_TC, ENABLE);  
