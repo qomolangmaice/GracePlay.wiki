@@ -23,6 +23,7 @@ extern "C" {
 #endif
 
 #include "typedef.h"
+#include "Private.h"
 #include "os.h"
 
 /*串口初始化的配置定义如下:*/  
@@ -48,11 +49,7 @@ typedef struct
 	u8   u8Parity;			 /* 奇偶校验位 */
 } UART_CFG ;
 
-#if 0
-#define     UART_RXBUFF_DEFAULT_SIZE    ((u32)64)
-#else
 #define     UART_RXBUFF_DEFAULT_SIZE    ((u32)256)
-#endif
 #define     UART_TXBUFF_DEFAULT_SIZE    ((u32)256)
 #define     UART_RXBUFF_MAX_SIZE        ((u32)1024)
 #define     UART_TXBUFF_MAX_SIZE        ((u32)4096)
@@ -231,15 +228,25 @@ UARTDRIVER_PUBLIC void DRV_UartCutTimer(void *pArg);
  */
 UARTDRIVER_PUBLIC u16 DRV_ExUartSend(u8 *pu8TxBuf, u16 u16Length);
 
-/*******************************************************************************
-* Function Name  	: DRV_ExcPrintf
-* Description    	: 异常情况下或者在操作系统启动之前使用的串口打印，主要是用于调试，不依赖操作系统
-* Input          	: None
-* Output         	: None
-* Return         	: None
-* Author			: 
-* Others			:None
-********************************************************************************/
+/**
+ * @ingroup     串口驱动
+ * @brief       异常情况下或者在操作系统启动之前使的串口初始化，主要是用于调试，不依赖操作系统
+ *
+ * @details 
+ * @par 描述：【应用场景】
+ *            
+ * @attention 
+ *             【注意事项】无
+ *             【依赖关系说明】无
+ *             【时序说明】无
+ *             【兼容性】无
+ *             【扩展性】无
+ * @param [IN]  
+ * @param [OUT] 无
+ * @retval  	  无
+ * @author  
+ * @date 2018-04-12
+ */
 UARTDRIVER_PUBLIC void DRV_ExPrintf(const char *pFmt, ...);
 
 /**
@@ -263,33 +270,46 @@ UARTDRIVER_PUBLIC void DRV_ExPrintf(const char *pFmt, ...);
  */
 UARTDRIVER_PUBLIC void DRV_ExUartInit(void);
 
-typedef enum 
-{
-	tlAlways = 0,
-	tlError,
-	tlWarning,
-	tlInfo,
-	tlVerbose
-}TraceLevel;
-///////////////////////////////////////////////////////////////////////////////
-// Construct debug message with file name and line number
-#define __STR2__(x) #x
-#define __STR1__(x) __STR2__(x)
-#define __LOC__ __FILE__ "("__STR1__(__LINE__)") : message: "
-	
-///////////////////////////////////////////////////////////////////////////////
-#define ENDOF(p)				((p)+1)			//	pointer to end of *p
-#define INBETWEEN(l,x,u)	( ((x)>=(l)) && ((x)<=(u)) ) 
-	
-///////////////////////////////////////////////////////////////////////////////
-// Macros to support debug message with function name 
-#define FNAMEA                  __FUNCTION__ "() "
-#define FENTERA                 FNAMEA ">>> "
-#define FLEAVEA                 FNAMEA "<<< "
-	
-#define FTEXT(aCompileTimeString) _T(__FUNCTION__) _T("() ") _T(aCompileTimeString) _T("\n")
-	
+/**
+ * @ingroup     串口驱动
+ * @brief       设置打印等级
+ *
+ * @details 
+ * @par 描述：【应用场景】
+ *            
+ * @attention 
+ *             【注意事项】无
+ *             【依赖关系说明】无
+ *             【时序说明】无
+ *             【兼容性】无
+ *             【扩展性】无
+ * @param [IN]  tracelevel - 打印等级
+ * @param [OUT] 无
+ * @retval  	  无
+ * @author  
+ * @date 2018-04-12
+ */
 UARTDRIVER_PUBLIC void SetTraceLevel(TraceLevel tracelevel);
+
+/**
+ * @ingroup     串口驱动
+ * @brief       可设置打印等级的打印函数
+ *
+ * @details 
+ * @par 描述：【应用场景】
+ *            
+ * @attention 
+ *             【注意事项】无
+ *             【依赖关系说明】无
+ *             【时序说明】无
+ *             【兼容性】无
+ *             【扩展性】无
+ * @param [IN]  tracelevel - 打印等级； szFormat: 打印的可变参数
+ * @param [OUT] 无
+ * @retval  	  无
+ * @author  
+ * @date 2018-04-12
+ */
 UARTDRIVER_PUBLIC void hwprintf(TraceLevel tracelevel, const char* szFormat, ...);
 
 #ifdef __cplusplus
