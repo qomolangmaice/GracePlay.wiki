@@ -26,6 +26,7 @@ extern "C" {
 
 #include "UartDriver.h"
 #include "Rx8025Driver.h"
+#include "DmaUartDriver.h"
 
 #include "TaskMaster.h"
 #include "TaskInitUser.h"
@@ -191,14 +192,22 @@ OS_TCB  PIDProcTaskTCB;										//任务控制块
 CPU_STK	PIDProcTaskStack[PIDProc_TASK_SIZE];				//任务堆栈	
 
 //=========================================================================================================
-#define DMA_UART_TASK 1
-#ifdef  DMA_UART_TASK
-#define DMA_UART_TASK_PRIO           				20		//任务优先级
-#define DMA_UART_TASK_SIZE           				256		//任务堆栈大小	
-OS_TCB  DmaUartTaskTCB;										//任务控制块
-CPU_STK	DmaUartTaskStack[DMA_UART_TASK_SIZE];				//任务堆栈	
+#define DMA_UART1_TASK 1
+#ifdef  DMA_UART1_TASK
+#define DMA_UART1_TASK_PRIO           				20		//任务优先级
+#define DMA_UART1_TASK_SIZE           				256		//任务堆栈大小	
+OS_TCB  DmaUart1TaskTCB;									//任务控制块
+CPU_STK	DmaUart1TaskStack[DMA_UART1_TASK_SIZE];				//任务堆栈	
 #endif
 
+//=========================================================================================================
+#define DMA_UART5_TASK 1
+#ifdef  DMA_UART5_TASK
+#define DMA_UART5_TASK_PRIO           				21		//任务优先级
+#define DMA_UART5_TASK_SIZE           				256		//任务堆栈大小	
+OS_TCB  DmaUart5TaskTCB;									//任务控制块
+CPU_STK	DmaUart5TaskStack[DMA_UART5_TASK_SIZE];				//任务堆栈	
+#endif
 
 #if 0
 //=========================================================================================================
@@ -230,7 +239,7 @@ CPU_STK SHELL_TASK_STK[SHELL_STK_SIZE];						//任务堆栈
 #endif	
 
 //======================== Check Usage task ======================
-#define TASK_CHECK	1
+//#define TASK_CHECK	1
 #ifdef 	TASK_CHECK
 #define CHECK_USEAGE_TASK_PRIO						30		//任务优先级
 #define CHECK_USEAGE_STK_SIZE 						512		//任务堆栈大小	
@@ -279,8 +288,11 @@ const TASK_INFO_CFG_ST stTaskTable[] =
 	
 	{PIDProc_TASK_PRIO, 		"PIDProc task", 	TaskPIDProc,	&PIDProcTaskTCB,	NULL, &PIDProcTaskStack[0], 	PIDProc_TASK_SIZE/10,	PIDProc_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
 
-	{DMA_UART_TASK_PRIO, 		"Dma Uart task", 	TaskDmaUart,	&DmaUartTaskTCB,	NULL, &DmaUartTaskStack[0], 	DMA_UART_TASK_SIZE/10,	DMA_UART_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
+	{DMA_UART1_TASK_PRIO,		"Dma Uart1 task",	TaskDmaUart1,	&DmaUart1TaskTCB,	NULL, &DmaUart1TaskStack[0],	DMA_UART1_TASK_SIZE/10, DMA_UART1_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
 
+	{DMA_UART5_TASK_PRIO,		"Dma Uart5 task",	TaskDmaUart5,	&DmaUart5TaskTCB,	NULL, &DmaUart5TaskStack[0],	DMA_UART5_TASK_SIZE/10, DMA_UART5_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
+
+	
 	/* !!!!!!! 在这行的前面添加任务     !!!!!!! */
 
 	/*
@@ -308,6 +320,8 @@ const TASK_TABLE_CFG_ST *pstTaskTableCfg = &stTaskTableCfg;
 OS_TMR 	stNULLTimer;
 #else
 OS_TMR 	stRtcAddSecTimer;			/* RtcAddSecond定时器 */
+OS_TMR 	stUartDmaTimer;				/* UartDma定时器 */
+
 #endif
 
 const TIMER_INFO_CFG_ST stTimerTable[] = 
@@ -316,8 +330,9 @@ const TIMER_INFO_CFG_ST stTimerTable[] =
 	{&stNULLTimer,				"NULL Timer",			0,	FIVE_MS_PERIOD, OS_OPT_TMR_PERIODIC,  NULL, 		NULL, NULL},
 	#else
 	
-	{&stRtcAddSecTimer, 	 	"RtcAddSecond Timer", 	0, 	FIVE_MS_PERIOD * 200, OS_OPT_TMR_PERIODIC,  RtcAddSecond, 		NULL, NULL},	// RTC 1s定时器
-
+	{&stRtcAddSecTimer, 	 	"RtcAddSecond Timer", 	0, 	FIVE_MS_PERIOD * 200, 	OS_OPT_TMR_PERIODIC,  	RtcAddSecond, 		NULL, NULL},	// RTC 1s定时器
+	
+	{&stUartDmaTimer, 			"UartDma Timer",		0,	FIVE_MS_PERIOD,			OS_OPT_TMR_PERIODIC,	DRV_DmaUartTimer,	NULL, NULL},	// UartDma定时器
 	#endif	
 };
 const TIMER_TABLE_CFG_ST stTimerTableCfg = {stTimerTable, ITEM_OF(stTimerTable)};
