@@ -192,28 +192,37 @@ OS_TCB  PIDProcTaskTCB;										//任务控制块
 CPU_STK	PIDProcTaskStack[PIDProc_TASK_SIZE];				//任务堆栈	
 
 //=========================================================================================================
-#define DMA_UART1_TASK 1
-#ifdef  DMA_UART1_TASK
+#define TEST_DMA_POLLING_MODE 1
+#ifdef  TEST_DMA_POLLING_MODE
 //#define DMA_UART1_TX_TASK_PRIO           			3		//任务优先级
 #define DMA_UART1_TX_TASK_PRIO           			20		//任务优先级
-#define DMA_UART1_TX_TASK_SIZE           			512		//任务堆栈大小	
+#define DMA_UART1_TX_TASK_SIZE           			256		//任务堆栈大小	
 OS_TCB  DmaUart1TxTaskTCB;										//任务控制块
 CPU_STK	DmaUart1TxTaskStack[DMA_UART1_TX_TASK_SIZE];			//任务堆栈	
 #endif
 
 //=========================================================================================================
-#ifdef  DMA_UART1_TASK
-//#define DMA_UART1_RX_TASK_PRIO           			4		//任务优先级
+#ifdef  TEST_DMA_POLLING_MODE
+#define DMA_UART1_RX_TASK_PRIO           			4		//任务优先级
 #define DMA_UART1_RX_TASK_PRIO           			21		//任务优先级
-#define DMA_UART1_RX_TASK_SIZE           			512		//任务堆栈大小	
+#define DMA_UART1_RX_TASK_SIZE           			256		//任务堆栈大小	
 OS_TCB  DmaUart1RxTaskTCB;									//任务控制块
 CPU_STK	DmaUart1RxTaskStack[DMA_UART1_RX_TASK_SIZE];		//任务堆栈	
 #endif
 
 //=========================================================================================================
+//#define TEST_DMA_IDLE_MODE 1
+#ifdef  TEST_DMA_IDLE_MODE
+#define DMA_UART1_TASK_PRIO           				22		//任务优先级
+#define DMA_UART1_TASK_SIZE           				256		//任务堆栈大小	
+OS_TCB  DmaUart1TaskTCB;									//任务控制块
+CPU_STK	DmaUart1TaskStack[DMA_UART1_TASK_SIZE];				//任务堆栈	
+#endif
+
+//=========================================================================================================
 #define DMA_UART5_TASK 1
 #ifdef  DMA_UART5_TASK
-#define DMA_UART5_TASK_PRIO           				22		//任务优先级
+#define DMA_UART5_TASK_PRIO           				23		//任务优先级
 #define DMA_UART5_TASK_SIZE           				256		//任务堆栈大小	
 OS_TCB  DmaUart5TaskTCB;									//任务控制块
 CPU_STK	DmaUart5TaskStack[DMA_UART5_TASK_SIZE];				//任务堆栈	
@@ -298,13 +307,15 @@ const TASK_INFO_CFG_ST stTaskTable[] =
 	
 	{PIDProc_TASK_PRIO, 		"PIDProc task", 	TaskPIDProc,	&PIDProcTaskTCB,	NULL, &PIDProcTaskStack[0], 	PIDProc_TASK_SIZE/10,	PIDProc_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
 */
-	#ifdef DMA_UART1_TASK
+	#ifdef TEST_DMA_POLLING_MODE
 	//{DMA_UART1_TX_TASK_PRIO,	"Dma Uart1 Tx task",TaskDmaUart1Tx,	&DmaUart1TxTaskTCB,	NULL, &DmaUart1TxTaskStack[0],	DMA_UART1_TX_TASK_SIZE/10, DMA_UART1_TX_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
 	{DMA_UART1_RX_TASK_PRIO,	"Dma Uart1 Rx task",TaskDmaUart1Rx, &DmaUart1RxTaskTCB, NULL, &DmaUart1RxTaskStack[0],	DMA_UART1_RX_TASK_SIZE/10, DMA_UART1_RX_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
 	#endif
-	
-	//{DMA_UART5_TASK_PRIO,		"Dma Uart5 task",	TaskDmaUart5,	&DmaUart5TaskTCB,	NULL, &DmaUart5TaskStack[0],	DMA_UART5_TASK_SIZE/10, DMA_UART5_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
 
+	#ifdef TEST_DMA_IDLE_MODE
+	{DMA_UART1_TASK_PRIO,		"Dma Uart1 task",	TaskDmaUart1,	&DmaUart1TaskTCB,	NULL, &DmaUart1TaskStack[0],	DMA_UART1_TASK_SIZE/10, DMA_UART1_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
+	//{DMA_UART5_TAK_PRIO,		"Dma Uart5 task",	TaskDmaUart5,	&DmaUart5TaskTCB,	NULL, &DmaUart5TaskStack[0],	DMA_UART5_TASK_SIZE/10, DMA_UART5_TASK_SIZE,	0, 0, NULL, OS_OPT_TASK_STK_CHK|OS_OPT_TASK_STK_CLR, NULL},
+	#endif
 	
 	/* !!!!!!! 在这行的前面添加任务     !!!!!!! */
 
@@ -344,8 +355,6 @@ const TIMER_INFO_CFG_ST stTimerTable[] =
 	#else
 	
 	{&stRtcAddSecTimer, 	 	"RtcAddSecond Timer", 	0, 	FIVE_MS_PERIOD * 200, 	OS_OPT_TMR_PERIODIC,  	RtcAddSecond, 		NULL, NULL},	// RTC 1s定时器
-	
-	//{&stUartDmaTimer, 			"UartDma Timer",		0,	FIVE_MS_PERIOD,			OS_OPT_TMR_PERIODIC,	DRV_DmaUartTimer,	NULL, NULL},	// UartDma定时器
 	#endif	
 };
 const TIMER_TABLE_CFG_ST stTimerTableCfg = {stTimerTable, ITEM_OF(stTimerTable)};
