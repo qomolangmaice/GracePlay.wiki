@@ -83,49 +83,18 @@ const UART_MUX_ST stUartMux[UART_PORT_NUM] =
 const UART_MUX_CFG_ST stUartMuxCfg = {stUartMux, ITEM_OF(stUartMux)};
 const UART_MUX_CFG_ST *pstUartMuxCfg = &stUartMuxCfg;
 
-#if 0
-// 串口DMA接收缓冲区
-u8 g_u8Uart2DmaRxBuf[UART_DMA_BUF_SIZE] = {0};
-u8 g_u8Uart6DmaRxBuf[UART_DMA_BUF_SIZE] = {0};
-
-// 串口DMA发送缓冲区
-u8 g_u8Uart2DmaTxBuf[UART_DMA_BUF_SIZE] = {0};
-u8 g_u8Uart6DmaTxBuf[UART_DMA_BUF_SIZE] = {0};
-
 /*================================================================================*
 * UART Drvier Config
 *================================================================================*/
 const UART_PIN_CFG stUartPinCfg[UART_PORT_NUM] = 
-{		/*	   端口组				PIN复用模式 	  UART多路复用			使能管脚		   极性	 硬件控制		 	串口通信模式 			DMA接收缓冲区地址			DMA接收长度 			DMA发送缓冲区地址				DMA发送长度*/
-/* UART1 */ {UART_PORT_GROUP_0, 	0,			MUX_ON, 		PORT_NULL,		0,		0,			INT_MODE,		NULL,				0,					NULL,					0},
-/* UART2 */ {UART_PORT_GROUP_1, 	0,			MUX_OFF,		PORT_NULL,		0,		0,			CIRCULAR_MODE,	g_u8Uart2DmaRxBuf,	UART_DMA_BUF_SIZE,	g_u8Uart2DmaTxBuf,		UART_DMA_BUF_SIZE},
-/* UART3 */ {UART_PORT_GROUP_1, 	0,			MUX_ON, 		PORTB(7),		0,		0,			0,				NULL,				0,					NULL,					0},
-/* UART4 */ {UART_PORT_NO_USE,		0,			MUX_OFF,		PORT_NULL,		0,		0,			0,				NULL,				0,					NULL,					0},
-/* UART5 */ {UART_PORT_NO_USE,		0,			MUX_OFF,		PORT_NULL,		0,		0,			0,				NULL,				0,					NULL,					0},
-/* UART6 */ {UART_PORT_GROUP_0,		0,			MUX_ON, 		PORT_NULL,		0,		0,			IDLE_DMA_MODE,	g_u8Uart6DmaRxBuf,	UART_DMA_BUF_SIZE,	g_u8Uart6DmaTxBuf,		UART_DMA_BUF_SIZE},
-};	   
-#else
-// 串口DMA接收缓冲区
-u8 g_u8Uart2DmaRxBuf[UART_DMA_BUF_SIZE] = {0};
-u8 g_u8Uart6DmaRxBuf[UART_DMA_BUF_SIZE] = {0};
-
-// 串口DMA发送缓冲区
-u8 g_u8Uart2DmaTxBuf[UART_DMA_BUF_SIZE] = {0};
-u8 g_u8Uart6DmaTxBuf[UART_DMA_BUF_SIZE] = {0};
-
-/*================================================================================*
-* UART Drvier Config
-*================================================================================*/
-const UART_PIN_CFG stUartPinCfg[UART_PORT_NUM] = 
-{		/*	   端口组				PIN复用模式 	  UART多路复用			使能管脚		   极性	 硬件控制		 	串口通信模式 			DMA接收缓冲区地址			DMA接收长度 			DMA发送缓冲区地址				DMA发送长度*/
-/* UART1 */ {UART_PORT_GROUP_0, 	0,			MUX_ON, 		PORT_NULL,		0,		0,			INT_MODE,		NULL,				0,					NULL,					0},
-/* UART2 */ {UART_PORT_GROUP_1, 	0,			MUX_OFF,		PORT_NULL,		0,		0,			CIRCULAR_MODE,	g_u8Uart2DmaRxBuf,	UART_DMA_BUF_SIZE,	g_u8Uart2DmaTxBuf,		UART_DMA_BUF_SIZE},
-/* UART3 */ {UART_PORT_GROUP_1, 	0,			MUX_ON, 		PORTB(7),		0,		0,			0,				NULL,				0,					NULL,					0},
-/* UART4 */ {UART_PORT_NO_USE,		0,			MUX_OFF,		PORT_NULL,		0,		0,			0,				NULL,				0,					NULL,					0},
-/* UART5 */ {UART_PORT_NO_USE,		0,			MUX_OFF,		PORT_NULL,		0,		0,			0,				NULL,				0,					NULL,					0},
-/* UART6 */ {UART_PORT_GROUP_0,		0,			MUX_ON, 		PORT_NULL,		0,		0,			IDLE_DMA_MODE,	g_u8Uart6DmaRxBuf,	UART_DMA_BUF_SIZE,	g_u8Uart6DmaTxBuf,		UART_DMA_BUF_SIZE},
+{		/*	   端口组				PIN复用模式 	  UART多路复用			使能管脚		   极性	 硬件控制		 	串口通信模式 			*/
+/* UART1 */ {UART_PORT_GROUP_0, 	0,			MUX_ON, 		PORT_NULL,		0,		0,			INT_MODE		},
+/* UART2 */ {UART_PORT_GROUP_1, 	0,			MUX_OFF,		PORT_NULL,		0,		0,			POLLING_MODE	},
+/* UART3 */ {UART_PORT_GROUP_1, 	0,			MUX_ON, 		PORTB(7),		0,		0,			INT_MODE		},
+/* UART4 */ {UART_PORT_NO_USE,		0,			MUX_OFF,		PORT_NULL,		0,		0,			0				},
+/* UART5 */ {UART_PORT_NO_USE,		0,			MUX_OFF,		PORT_NULL,		0,		0,			0				},
+/* UART6 */ {UART_PORT_GROUP_0,		0,			MUX_ON, 		PORT_NULL,		0,		0,			IDLE_DMA_MODE	},
 };	
-#endif
 
 /* PORT_NULL 表示没有收发使用脚 */
 const UART_DEV_CFG stUartDevCfg = {stUartPinCfg, UART0_ID, 921600};
@@ -167,6 +136,7 @@ const KEY_CFG *pstKeyCfg = &stKeyCfg;
 
 #ifdef __cplusplus
 }
+
 #endif /* extern "C" */
 
 
