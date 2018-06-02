@@ -36,15 +36,6 @@ extern "C" {
 #define MUX_OFF			0
 #define MUX_ON			1
 
-// 串口的DMA缓冲区大小
-#define 	UART_DMA_BUF_SIZE			1024
-
-// 串口的DMA缓冲区保留大小，为了解决缓冲区接近满的情况下，
-// 将DMA内存接收地址从尾部(UART_DMA_BUF_SIZE - UART_DMA_RESERVED_SIZE)改到头部(0), 避免下次接收丢帧
-#define		UART_DMA_RESERVED_SIZE		50
-
-
-
 /*================================================================================*
 *DIDO 类型定义
 *================================================================================*/
@@ -164,10 +155,6 @@ typedef struct
 	u32 u32DebugPortBaud;				/* 调试串口的波特率 */
 } UART_DEV_CFG;
 DRIVERCFG_PUBLIC const UART_DEV_CFG *pstUartDevCfg;
-
-DRIVERCFG_PUBLIC u8 g_u8Uart1DmaTxBuf[UART_DMA_BUF_SIZE];
-DRIVERCFG_PUBLIC u8 g_u8Uart2DmaTxBuf[UART_DMA_BUF_SIZE];
-DRIVERCFG_PUBLIC u8 g_u8Uart6DmaTxBuf[UART_DMA_BUF_SIZE];
 
 /*
  * PLC Driver Config
