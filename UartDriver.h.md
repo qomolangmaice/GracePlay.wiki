@@ -41,6 +41,9 @@ extern "C" {
 #define PARITY_MARK                       2   /* 强制为 1*/
 #define PARITY_SPACE                      3   /* 强制为 0 */ 
 
+#define 	USED		1
+#define 	NOT_USED	0
+
 typedef struct
 {
 	u32  u32BaudRate;        /* 波特率，取值9600、115200等*/
@@ -77,7 +80,7 @@ typedef enum
 {
 	INT_MODE,				// 中断模式: 串口的每个字节的接收与发送都会产生中断
 	IDLE_DMA_MODE,			// "串口空闲中断 + DMA"模式: 串口每帧数据接收完成后会产生中断
-	CIRCULAR_MODE			// DMA循环模式: 串口接收到数据直接转到DMA环形缓冲区
+	POLLING_MODE			// 轮询模式: 任务轮询读取DMA缓冲区中的数据
 } UART_COMM_MODE_E;			// 串口通信模式
 
 typedef struct
