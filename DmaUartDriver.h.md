@@ -29,11 +29,25 @@ extern "C" {
 
 #include "stm32f4xx.h"
 
+// 串口的DMA缓冲区大小
+#define 	UART_DMA_BUF_SIZE			1024
+
+// 串口的DMA缓冲区保留大小，为了解决缓冲区接近满的情况下，
+// 将DMA内存接收地址从尾部(UART_DMA_BUF_SIZE - UART_DMA_RESERVED_SIZE)改到头部(0), 避免下次接收丢帧
+#define		UART_DMA_RESERVED_SIZE		100
+
 typedef struct
 {
 	DMA_Stream_TypeDef *pstDmaStream;		// DMA数据流
 	u32 u32DmaCh;							// DMA通道
 } DMA_CFG_ST;
+
+typedef enum
+{
+	SET_UART_DMA_RX_EVENT,
+	SET_UART_DMA_TX_BUFF_LEN,
+	SET_UART_DMA_RX_BUFF_LEN
+} UART_DMA_CMD;
 
 /**
  * @ingroup     串口DMA驱动
@@ -102,7 +116,8 @@ DMA_UART_DRIVER_PUBLIC s32 DRV_DmaUartTxInit(u8 u8PortNo, u8 *pu8TxBuf, u32 u32D
  * @author  
  * @date 2018-05-11
  */
-DMA_UART_DRIVER_PUBLIC s32 DRV_DmaUartTx(u8 u8PortNo, u8 *pu8TxBuf, u16 u16TxLen);
+DMA_UART_DRIVER_PUBLIC s32 DRV_DmaUartSend(u8 u8PortNo, u8 *pu8TxBuf, u16 u16Length);
+
 
 /**
  * @ingroup     串口DMA驱动
@@ -148,7 +163,7 @@ DMA_UART_DRIVER_PUBLIC s32 DRV_DmaUartRx(u8 u8PortNo, u8 *pu8RxBuf, u16 u16RxLen
  * @author  
  * @date 2018-05-11
  */
-DMA_UART_DRIVER_PUBLIC s32 DRV_DmaUartCtl(u8 u8PortNo, u32 *pu32Arg, OS_FLAG_GRP *pstEventFlagsGrp);
+DMA_UART_DRIVER_PUBLIC s32 DRV_DmaUartCtl(u8 u8PortNo, u8 u8Cmd, u32 *pu32Arg, OS_FLAG_GRP *pstEventFlagsGrp);
 
 /**
  * @ingroup     串口DMA驱动
